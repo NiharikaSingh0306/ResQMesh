@@ -11,7 +11,7 @@ class PacketType(str, Enum):
     RREP = "RREP"
     RERR = "RERR"
     ACK = "ACK"
-
+    HEARTBEAT="HEARTBEAT"
 
 @dataclass
 class Packet:
