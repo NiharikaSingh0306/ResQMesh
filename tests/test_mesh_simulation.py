@@ -158,3 +158,44 @@ def test_four_node_mesh_recovers_through_alternate_path():
     finally:
         for node in nodes:
             node.close()
+
+def test_forwarding_continues_after_neighbor_send_failure():
+    node_a = Node("NODE_A", "127.0.0.1", 0)
+    node_b = Node("NODE_B", "127.0.0.1", 0)
+    node_c = Node("NODE_C", "127.0.0.1", 0)
+
+    try:
+        node_a.add_neighbor("NODE_B", node_b.address)
+        node_a.add_neighbor("NODE_C", node_c.address)
+
+        attempted_addresses = []
+
+        def fake_send(packet, address):
+            attempted_addresses.append(address)
+
+            if address == node_b.address:
+                raise OSError("Simulated send failure")
+
+        node_a.send_packet = fake_send
+
+        packet = Packet(
+            source_id="NODE_X",
+            destination_id="NODE_D",
+            packet_type=PacketType.DATA,
+            payload="Emergency message",
+            ttl=5,
+            message_id="send-failure-test",
+        )
+
+        node_a.process_received_packet(
+            packet,
+            ("127.0.0.1", 65500),
+        )
+
+        assert node_b.address in attempted_addresses
+        assert node_c.address in attempted_addresses
+
+    finally:
+        node_a.close()
+        node_b.close()
+        node_c.close()

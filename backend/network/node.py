@@ -95,7 +95,11 @@ class Node:
                 if neighbor.address == sender_address:
                     continue
                 forwarded_packet = replace(packet,ttl=packet.ttl - 1,)
-                self.send_packet(forwarded_packet, neighbor.address)
+                try:
+                    self.send_packet(forwarded_packet, neighbor.address)
+                except OSError:
+                    # A failed send to one neighbor should not prevent forwarding to the remaining neighbors
+                    continue
 
         # Return broadcast packets for local delivery.
         if is_broadcast:
