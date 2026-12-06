@@ -12,15 +12,17 @@ class HeartbeatService:
         listen_port: int = 37020,
         interval: float = 2.0,
         neighbor_timeout: float = 7.0,
+        neighbor_table: NeighborTable | None=None,
     ):
         self.node_id = node_id
         self.listen_port = listen_port
         self.interval = interval
 
-        self.neighbor_table = NeighborTable(
-            timeout=neighbor_timeout
+        self.neighbor_table = (
+            neighbor_table
+            if neighbor_table is not None
+            else NeighborTable(timeout=neighbor_timeout)
         )
-
         self.socket = socket.socket(
             socket.AF_INET,
             socket.SOCK_DGRAM,

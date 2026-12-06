@@ -2,6 +2,8 @@ from backend.network.packet import Packet
 from backend.network.transport import UDPTransport
 from backend.network.neighbours import NeighborTable
 from backend.network.duplicate_tracker import DuplicateTracker
+from backend.network.heartbeat import HeartbeatService
+from dataclasses import replace
 
 class Node:
     def __init__(self, node_id: str, host: str, port: int):
@@ -12,6 +14,7 @@ class Node:
 
         self.neighbor_table = NeighborTable()
         self.duplicate_tracker = DuplicateTracker()
+        self.heartbeat_service: HeartbeatService | None = None
 
     def add_neighbor(
         self,
@@ -20,6 +23,27 @@ class Node:
     ) -> None:
         """Register a neighbor for packet forwarding."""
         self.neighbor_table.update(neighbor_id, neighbor_address)
+
+    def start_heartbeat(
+    self,
+    listen_port: int = 37020,
+    interval: float = 2.0,
+    neighbor_timeout: float = 7.0,
+    ) -> None:
+        """Start heartbeat discovery using this node's neighbor table."""
+
+        if self.heartbeat_service is not None:
+            return
+
+        self.heartbeat_service = HeartbeatService(
+        node_id=self.node_id,
+        listen_port=listen_port,
+        interval=interval,
+        neighbor_timeout=neighbor_timeout,
+        neighbor_table=self.neighbor_table,#heartbeat and packet forwarding logic ref the same table
+            )
+
+        self.heartbeat_service.start()
 
     def send_packet(
         self,
@@ -66,14 +90,12 @@ class Node:
             should_forward = True
 
         if should_forward and packet.ttl > 1:
-            packet.ttl -= 1
-
             for neighbor in self.neighbor_table.get_neighbors():
                 # Don't send the packet back to the node it came from.
                 if neighbor.address == sender_address:
                     continue
-
-                self.send_packet(packet, neighbor.address)
+                forwarded_packet = replace(packet,ttl=packet.ttl - 1,)
+                self.send_packet(forwarded_packet, neighbor.address)
 
         # Return broadcast packets for local delivery.
         if is_broadcast:
@@ -83,4 +105,6 @@ class Node:
         return None
 
     def close(self) -> None:
+        if self.heartbeat_service is not None:
+            self.heartbeat_service.stop()
         self.transport.close()
