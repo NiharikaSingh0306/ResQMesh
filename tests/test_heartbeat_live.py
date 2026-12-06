@@ -56,3 +56,67 @@ def test_two_services_discover_each_other_live():
     finally:
         node_a.stop()
         node_b.stop()
+
+
+def test_neighbor_removed_after_heartbeat_stops():
+    port = get_available_port()
+
+    node_a = HeartbeatService(
+        node_id="NODE_A",
+        listen_port=port,
+        interval=0.2,
+        neighbor_timeout=1.0,
+    )
+
+    node_b = HeartbeatService(
+        node_id="NODE_B",
+        listen_port=port,
+        interval=0.2,
+        neighbor_timeout=1.0,
+    )
+
+    try:
+        node_a.start()
+        node_b.start()
+
+        # Wait for NODE_A to discover NODE_B.
+        discovery_deadline = time.monotonic() + 3.0
+
+        while time.monotonic() < discovery_deadline:
+            if any(
+                neighbor.node_id == "NODE_B"
+                for neighbor in node_a.get_neighbors()
+            ):
+                break
+
+            time.sleep(0.1)
+
+        assert any(
+            neighbor.node_id == "NODE_B"
+            for neighbor in node_a.get_neighbors()
+        ), "NODE_A did not discover NODE_B"
+
+        # Stop NODE_B so it no longer sends heartbeats.
+        node_b.stop()
+
+        # Wait for NODE_A's neighbor timeout to expire.
+        timeout_deadline = time.monotonic() + 2.0
+
+        while time.monotonic() < timeout_deadline:
+            if not any(
+                neighbor.node_id == "NODE_B"
+                for neighbor in node_a.get_neighbors()
+            ):
+                break
+
+            time.sleep(0.1)
+
+        assert not any(
+            neighbor.node_id == "NODE_B"
+            for neighbor in node_a.get_neighbors()
+        ), "NODE_A did not remove inactive NODE_B"
+
+    finally:
+        node_a.stop()
+        node_b.stop()
+
