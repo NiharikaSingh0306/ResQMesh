@@ -437,3 +437,36 @@ def test_duplicate_broadcast_is_not_relayed_twice(monkeypatch):
 
     finally:
         node.close()
+
+
+def test_packet_with_ttl_one_is_not_forwarded(monkeypatch):
+    node = Node("NODE_B", "127.0.0.1", 0)
+
+    neighbor_address = ("127.0.0.1", 5002)
+    sender_address = ("127.0.0.1", 5001)
+
+    node.add_neighbor("NODE_C", neighbor_address)
+
+    forwarded_packets = []
+
+    def mock_send_packet(packet, address):
+        forwarded_packets.append((packet, address))
+
+    monkeypatch.setattr(node, "send_packet", mock_send_packet)
+
+    packet = Packet(
+        source_id="NODE_A",
+        destination_id="NODE_D",
+        packet_type=PacketType.DATA,
+        payload="Emergency message",
+        ttl=1,
+        message_id="ttl-one-test",
+    )
+
+    result = node.process_received_packet(packet, sender_address)
+
+    assert result is None
+    assert forwarded_packets == []
+    assert packet.ttl == 1
+
+    node.close()
