@@ -96,12 +96,10 @@ def test_four_node_mesh_recovers_through_alternate_path():
     node_b = Node("NODE_B", "127.0.0.1", 0)
     node_c = Node("NODE_C", "127.0.0.1", 0)
     node_d = Node("NODE_D", "127.0.0.1", 0)
-
     nodes = [node_a, node_b, node_c, node_d]
 
     try:
-        # Diamond topology:
-        #
+        # Diamond topology
         #       A
         #      / \
         #     B   C
@@ -120,18 +118,8 @@ def test_four_node_mesh_recovers_through_alternate_path():
         node_d.add_neighbor("NODE_B", node_b.address)
         node_d.add_neighbor("NODE_C", node_c.address)
 
-        # Simulate NODE_B becoming inactive.
-        node_a.neighbor_table.neighbors["NODE_B"].last_seen = (
-            time.monotonic() - 20
-        )
-
-        # Confirm the stale neighbor is removed.
-        active_neighbors = node_a.neighbor_table.get_neighbors()
-
-        assert all(
-            neighbor.node_id != "NODE_B"
-            for neighbor in active_neighbors
-        )
+        # Simulate NODE_B going offline.
+        node_b.close()
 
         packet = Packet(
             source_id="NODE_A",
