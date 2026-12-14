@@ -63,7 +63,11 @@ class HeartbeatService:
         while self.running.is_set():
             try:
                 data, address = self.socket.recvfrom(65507)
-                packet = Packet.deserialize(data)
+                try:
+                     packet = Packet.deserialize(data)
+                except (ValueError, KeyError, TypeError):
+                 #ignore malformed packets and keep the receiver alive.
+                    continue
 
                 # Ignore our own heartbeat.
                 if packet.source_id == self.node_id:

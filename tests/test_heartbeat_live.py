@@ -1,4 +1,4 @@
-
+from backend.network.packet import Packet, PacketType
 import socket
 import time
 from backend.network.heartbeat import HeartbeatService
@@ -119,4 +119,60 @@ def test_neighbor_removed_after_heartbeat_stops():
     finally:
         node_a.stop()
         node_b.stop()
+
+
+def test_malformed_heartbeat_does_not_stop_receiver():
+    port = get_available_port()
+
+    service = HeartbeatService(
+        node_id="NODE_A",
+        listen_port=port,
+        interval=10.0,
+        neighbor_timeout=3.0,
+    )
+
+    sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    try:
+        service.start()
+
+        #send malformed JSON to the heartbeat receiver.
+        sender.sendto(b"{invalid json}", ("127.0.0.1", port))
+
+        time.sleep(0.2)
+
+        #send a valid heartbeat after the malformed packet.
+        heartbeat = Packet(
+            source_id="NODE_B",
+            destination_id="BROADCAST",
+            packet_type=PacketType.HEARTBEAT,
+            payload="alive",
+        )
+
+        sender.sendto(
+            heartbeat.serialize(),
+            ("127.0.0.1", port),
+        )
+
+        #receiver should continue processing packets.
+        deadline = time.monotonic() + 2.0
+
+        while time.monotonic() < deadline:
+            if any(
+                neighbor.node_id == "NODE_B"
+                for neighbor in service.get_neighbors()
+            ):
+                break
+
+            time.sleep(0.05)
+
+        assert any(
+            neighbor.node_id == "NODE_B"
+            for neighbor in service.get_neighbors()
+        ), "Receiver stopped after receiving malformed heartbeat"
+
+    finally:
+        sender.close()
+        service.stop()
+
 
